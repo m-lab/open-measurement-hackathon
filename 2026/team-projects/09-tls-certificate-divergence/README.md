@@ -8,7 +8,8 @@
 
 ## TL;DR
 
-OONI probes record the TLS certificate of every site they test. We looked for sites where some
+ooniprobe's Web Connectivity experiment (`web_connectivity`) records the TLS certificate of every
+HTTPS site it tests. We looked for sites where some
 vantage points get a different certificate than the rest, and sorted those differences into
 blockpages, redirection, interception products and probe-side artefacts. We also checked the
 rarest valid chains against Certificate Transparency and CCADB for signs of mis-issuance.
@@ -53,7 +54,8 @@ that they not be cited.
 
 ## Datasets and tools used
 
-- OONI (web measurements: `obs_web` via the hackathon notebook server; raw measurements via the OONI API)
+- OONI: `obs_web` via the hackathon notebook server, mostly from `web_connectivity`; raw
+  measurements via the OONI API
 - Citizen Lab test lists (site categories)
 - Certificate Transparency log list (Google)
 - CCADB
