@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg
+   width="306.83157"
+   height="89.333237"
+   version="1.1"
+   id="svg5"
+   sodipodi:docname="country-model.svg"
+   inkscape:version="1.4.4 (dcaf3e7d9e, 2026-05-05)"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <defs
+     id="defs5" />
+  <sodipodi:namedview
+     id="namedview5"
+     pagecolor="#ffffff"
+     bordercolor="#000000"
+     borderopacity="0.25"
+     inkscape:showpageshadow="2"
+     inkscape:pageopacity="0.0"
+     inkscape:pagecheckerboard="0"
+     inkscape:deskcolor="#d1d1d1"
+     showgrid="false"
+     inkscape:zoom="1.6336298"
+     inkscape:cx="71.313586"
+     inkscape:cy="-6.7334716"
+     inkscape:window-width="1920"
+     inkscape:window-height="1172"
+     inkscape:window-x="0"
+     inkscape:window-y="0"
+     inkscape:window-maximized="1"
+     inkscape:current-layer="svg5" />
+  <g
+     transform="translate(233.77433,59.982718)"
+     id="g5">
+    <polyline
+       points="-138.8172683411748,-18.759561353193483 -28.618587969409607,-17.081206038041937"
+       stroke="#a5abb6"
+       stroke-width="1.5"
+       fill="none"
+       id="polyline1" />
+    <polygon
+       points="-32.448103,-11.888922 -18.869719,-16.932728 -32.288203,-22.387704 "
+       fill="#a5abb6"
+       id="polygon1" />
+    <text
+       x="-83.717926"
+       y="-22.420383"
+       text-anchor="middle"
+       dominant-baseline="alphabetic"
+       font-size="9px"
+       font-family="'Open Sans', sans-serif"
+       fill="#6f757eff"
+       transform="rotate(0.87256255,-83.717928,-17.920384)"
+       id="text1"><tspan
+         id="tspan1">SPEED_TEST</tspan></text>
+    <g
+       class="node"
+       data-id="4:afee163a-2b02-4341-aab9-1b39f0fb6c3c:239659"
+       id="g2">
+      <circle
+         cx="-182.32745"
+         cy="-18.422117"
+         r="37.5"
+         fill="#4c8eda"
+         id="circle1" />
+      <text
+         x="-182.32745"
+         y="-12.22377"
+         text-anchor="middle"
+         dominant-baseline="auto"
+         font-size="12.3967px"
+         font-family="'Open Sans', sans-serif"
+         fill="#1a1b1d"
+         id="text2"><tspan
+           id="tspan2">Japan</tspan></text>
+    </g>
+    <g
+       class="node"
+       data-id="4:afee163a-2b02-4341-aab9-1b39f0fb6c3c:2952678"
+       id="g4">
+      <circle
+         cx="21.610357"
+         cy="-15.31609"
+         r="37.5"
+         fill="#f79aff"
+         id="circle2" />
+      <text
+         x="21.610357"
+         y="-15.31609"
+         text-anchor="middle"
+         dominant-baseline="auto"
+         font-size="12.3967px"
+         font-family="'Open Sans', sans-serif"
+         fill="#1a1b1d"
+         id="text3"><tspan
+           id="tspan3">M-Lab</tspan></text>
+      <text
+         x="21.610357"
+         y="-2.9193957"
+         text-anchor="middle"
+         dominant-baseline="auto"
+         font-size="12.3967px"
+         font-family="'Open Sans', sans-serif"
+         fill="#1a1b1d"
+         id="text4"><tspan
+           id="tspan4">Stats A</tspan></text>
+    </g>
+  </g>
+</svg>
