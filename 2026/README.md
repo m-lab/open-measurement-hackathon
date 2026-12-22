@@ -31,11 +31,11 @@ You can find details about the datasets (descriptions, tutorials, etc.) and list
 |---|---------|
 | 1 | [Replicating a SIGCOMM paper with IYP](team-projects/01-sigcomm-replication-iyp/README.md) |
 | 2 | [Integrate M-Lab stats to IYP](team-projects/02-mlab-stats-iyp/README.md) |
-| 3 | [Zombie IXPs](team-projects/03-zombie-ixps/README.md) |
+| 3 | Zombie IXPs |
 | 4 | [How countries rely on other countries’ Internet (educational websites)](team-projects/04-country-reliance-educational-websites/README.md) |
 | 5 | [How good is Starlink today? Its latency is decided on the ground](team-projects/05-starlink-today/README.md) |
 | 6 | [Who holds QUIC back?](team-projects/06-who-holds-quic-back/README.md) |
-| 7 | [Internet History exhibits](team-projects/07-internet-history-exhibits/README.md) |
+| 7 | Internet History exhibits |
 | 8 | [Hold your bots](team-projects/08-hold-your-bots/README.md) |
 | 9 | [Whose certificate? TLS certificate divergence in OONI data](team-projects/09-tls-certificate-divergence/README.md) |
 
