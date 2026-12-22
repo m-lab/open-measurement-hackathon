@@ -1,0 +1,15 @@
+/* A stand-in for the hackathon room's shared theme.css, which index.html links as ../theme.css.
+   That file was the room's (not part of this project), so this one only defines the variables the
+   page uses, with plain values. */
+:root {
+  --ground: #ffffff; --paper: #f5f6f8; --ink: #17191c; --muted: #6b7280; --rule: #e3e5e9;
+  --accent: #0e6b60; --accent-ink: #0b564d; --amber: #b2621a; --amber-soft: #f6e8d8;
+  --ok: #2e7d4f; --warn: #b3261e;
+  --display: system-ui, "Helvetica Neue", Arial, sans-serif;
+  --body: Georgia, "Times New Roman", serif;
+  --mono: ui-monospace, Menlo, Consolas, monospace;
+}
+body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--body); line-height: 1.5; }
+h1, h2, h3 { font-family: var(--display); }
+code, pre { font-family: var(--mono); }
+a { color: var(--accent-ink); }

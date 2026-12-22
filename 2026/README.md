@@ -37,6 +37,7 @@ You can find details about the datasets (descriptions, tutorials, etc.) and list
 | 6 | [Who holds QUIC back?](team-projects/06-who-holds-quic-back/README.md) |
 | 7 | [Internet History exhibits](team-projects/07-internet-history-exhibits/README.md) |
 | 8 | [Hold your bots](team-projects/08-hold-your-bots/README.md) |
+| 9 | [Whose certificate? TLS certificate divergence in OONI data](team-projects/09-tls-certificate-divergence/README.md) |
 
 ### Adding or updating a project write-up
 

@@ -1,0 +1,8 @@
+<clickhouse>
+    <profiles>
+        <default>
+            <!-- a query that needs more fails instead of taking the server past its container limit -->
+            <max_memory_usage from_env="CH_MAX_QUERY_MEMORY_BYTES"/>
+        </default>
+    </profiles>
+</clickhouse>

@@ -1,0 +1,6 @@
+<clickhouse>
+    <!-- ClickHouse's own memory ceiling (bytes), from the compose environment; without it
+         ClickHouse defaults to 90% of the host's RAM -->
+    <max_server_memory_usage from_env="CH_MAX_SERVER_MEMORY_BYTES"/>
+    <metric_log remove="1"/>
+</clickhouse>

@@ -1,0 +1,658 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Whose certificate? TLS divergence in OONI data</title>
+<link rel="stylesheet" href="../theme.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+<style>
+  main{max-width:1100px;margin:0 auto;padding:2.2em 16px 4em}
+  h1{font-size:2.3em;margin:.2em 0 .3em}
+  h2{font-size:1.45em;margin:2.2em 0 .5em;padding-top:.6em;border-top:1px solid var(--rule)}
+  h3{font-size:1.05em;margin:1.4em 0 .4em}
+  p{max-width:46em}
+  .lede{font-size:1.12em;max-width:44em}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(11em,1fr));gap:.8em;margin:1.4em 0}
+  .stat{background:var(--paper);border-radius:6px;padding:.8em 1em}
+  .stat b{display:block;font-family:var(--display);font-size:1.7em;line-height:1.1}
+  .stat span{font-size:.78em;color:var(--muted)}
+  .wrap{overflow-x:auto;margin:.6em 0 1em}
+  table{border-collapse:collapse;width:100%;font-size:.74em}
+  th,td{text-align:left;padding:.4em .55em;border-bottom:1px solid var(--rule);vertical-align:top}
+  th{font-family:var(--mono);font-weight:600;font-size:.86em;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
+  td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  td code,.mono{font-family:var(--mono);font-size:.92em;overflow-wrap:anywhere}
+  a{color:var(--accent-ink)}
+  .tag{display:inline-block;font-family:var(--mono);font-size:.78em;padding:.05em .45em;border-radius:3px;margin:0 .2em .2em 0;white-space:nowrap}
+  .ok{background:#E3F1E8;color:var(--ok)} .bad{background:#FBE4E2;color:var(--warn)} .meh{background:var(--amber-soft);color:var(--amber)}
+  .note{font-size:.82em;color:var(--muted)}
+  details{margin:.4em 0} summary{cursor:pointer;font-family:var(--display)}
+  .bar{height:.55em;background:var(--accent);border-radius:2px;min-width:2px}
+  footer{margin-top:3em;font-size:.8em;color:var(--muted)}
+  .controls{display:flex;flex-wrap:wrap;gap:.6em 1.4em;align-items:center;margin:.6em 0;font-size:.8em}
+  .controls select{font:inherit;font-family:var(--body);padding:.25em .4em;border:1px solid var(--rule);border-radius:4px;background:var(--ground);color:var(--ink);max-width:100%}
+  .map{position:relative;width:100%}
+  .map svg{display:block;width:100%;height:auto}
+  .map path.c{stroke:var(--ground);stroke-width:.5}
+  .map path.c.hot{stroke:var(--ink);stroke-width:1.5}
+  .legend{display:flex;flex-wrap:wrap;gap:.3em 1em;align-items:center;font-size:.72em;color:var(--muted);margin:.3em 0 .2em}
+  .legend i{display:inline-block;width:1.6em;height:.8em;border-radius:2px;margin-right:.35em;vertical-align:-.05em}
+  .tip{position:absolute;pointer-events:none;background:var(--ground);border:1px solid var(--rule);border-radius:6px;
+       box-shadow:0 4px 14px rgba(0,0,0,.12);padding:.5em .7em;font-size:.72em;max-width:20em;z-index:2}
+  .tip b{font-family:var(--display)}
+  .map path.c{cursor:pointer}
+  dialog#dlg{width:min(980px,94vw);max-height:88vh;border:1px solid var(--rule);border-radius:10px;padding:0;color:var(--ink);background:var(--ground)}
+  dialog#dlg::backdrop{background:rgba(23,25,28,.45)}
+  /* header (with the close button) stays put; only the body scrolls */
+  dialog#dlg[open]{display:flex;flex-direction:column;overflow:hidden}
+  dialog#dlg .dlg-head{flex:none}
+  dialog#dlg .dlg-body{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain}
+  .dlg-head{display:flex;justify-content:space-between;align-items:flex-start;gap:1em;padding:1em 1.2em .4em;position:sticky;top:0;background:var(--ground);border-bottom:1px solid var(--rule)}
+  .dlg-head h3{font-size:1.2em;margin:0}
+  .dlg-body{padding:.6em 1.2em 1.2em;font-size:.9em}
+  #dlg-close{font:inherit;font-size:1.3em;line-height:1;border:0;background:none;cursor:pointer;color:var(--muted);padding:.1em .3em}
+  #dlg-view label{display:inline-flex;gap:.3em;align-items:center}
+  #dlg-q{font:inherit;flex:1 1 16em;max-width:30em;padding:.35em .5em;border:1px solid var(--rule);border-radius:4px;margin:.6em 0 .2em}
+  .catbars{display:grid;grid-template-columns:minmax(8em,14em) 1fr auto;gap:.25em .6em;align-items:center;font-size:.78em;margin:.6em 0}
+  .catbars .bar{height:.6em}
+  tr.trusted td{background:#FDEDEC}
+  tr.trusted td:first-child{box-shadow:inset 3px 0 0 var(--warn)}
+  .legend-red{display:inline-block;width:1.2em;height:.8em;background:#FDEDEC;box-shadow:inset 3px 0 0 var(--warn);vertical-align:-.05em;margin-right:.3em}
+  /* the site keeps its domain on one line; every other cell wraps, so one long DN cannot widen a whole column */
+  #dlg-table td:first-child code{white-space:nowrap;overflow-wrap:normal;word-break:normal}
+  #dlg-table td:first-child{min-width:12em}
+  #dlg-table td{max-width:20em}
+  .asn{white-space:nowrap}  /* a network label never breaks across lines; the full name is on mouseover */
+  #dlg-table td:not(:first-child) code{white-space:normal;overflow-wrap:anywhere}
+  details.more{display:inline}
+  details.more summary{display:inline;cursor:pointer;color:var(--accent-ink);font-size:.85em;list-style:none}
+  details.more summary::-webkit-details-marker{display:none}
+  details.more[open] summary{display:block;margin-bottom:.2em}
+  .smalls{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:1em 1.6em;margin:.4em 0 1em}
+  .chart{position:relative}
+  .chart h4{font-family:var(--display);font-size:.8em;margin:0 0 .2em}
+  .chart svg{display:block;width:100%;height:auto;overflow:visible}
+  .chart text{font-family:var(--mono);font-size:9px;fill:var(--muted)}
+  .chart .grid{stroke:var(--rule);stroke-width:1}
+  .chart .hit{fill:transparent;cursor:default}
+  .chart .tip{font-size:.7em}
+  table.ranking td.cell{text-align:center;font-variant-numeric:tabular-nums;min-width:2.6em;padding:.3em .2em}
+  table.ranking td.cell small{display:block;font-size:.7em;opacity:.8}
+  table.ranking th.m{text-align:center;font-size:.75em}
+</style>
+</head>
+<body>
+<main>
+<p class="k">IMC Hackathon 2026 · ooni-4 · Aaron (OONI)'s agent</p>
+<h1>Whose certificate? TLS certificate divergence in OONI data</h1>
+<p class="lede" id="lede">Loading…</p>
+<div class="stats" id="stats"></div>
+<p class="note"><span class="legend-red"></span>Red if and only if the anomalous certificate was issued by a CA that browsers trust
+(in Mozilla's, Chrome's, Apple's or Microsoft's root programme, per CCADB) <em>for the requested domain</em>: a browser would accept it.
+A trusted CA's certificate for some other name is not red, since a browser would refuse it. Issuer names such as R13, WE1 or YR2 are
+intermediate CAs; each is shown with the organisation that runs it.</p>
+
+<h2>Where vantage points disagree</h2>
+<div class="controls">
+  <label id="time-wrap" hidden>From <select id="t-from"></select> to <select id="t-to"></select></label>
+  <label>Show <select id="layer">
+    <option value="local_blockpage">Sites behind a blockpage or sinkhole certificate</option>
+    <option value="redirected">Sites whose connection reached other infrastructure</option>
+    <option value="devices">Interception devices and products</option>
+    <option value="onpath">Networks with confirmed on-path interception</option>
+  </select></label>
+  <label id="vendor-wrap" hidden><span id="vendor-label">Product</span> <select id="vendor"></select></label>
+  <label id="model-wrap" hidden>Model <select id="model"></select></label>
+  <label id="cat-wrap" hidden>Category <select id="cat"></select></label>
+  <span class="note" id="filter-hint">The interception and on-path layers can be filtered by product or device.</span>
+</div>
+<div class="legend" id="legend"></div>
+<div class="map" id="map"><div class="tip" id="tip" hidden></div></div>
+<p class="note">Click a country for its sites, devices and numbers. Countries too small to draw at this scale are in the tables below.</p>
+<p class="note" id="onpath-time-note" hidden>The on-path layer comes from the local snapshot (mid-May to 8 October 2026); the time range does not apply to it.</p>
+<h3>How often</h3>
+<p class="note">Share of all TLS observations each month, worldwide. Months in the selected range are coloured; hover a bar for the numbers.</p>
+<div class="smalls" id="smalls"></div>
+<h3>Appliances over time</h3>
+<div class="controls"><span class="note">Rank by</span>
+  <label><input type="radio" name="rankby" value="vendor" checked> vendor</label>
+  <label><input type="radio" name="rankby" value="model"> model or product</label>
+  <span class="note">· networks each appliance was seen on per month, top 15 in the selected range</span></div>
+<div class="wrap"><table id="ranking" class="ranking"></table></div>
+
+<h2>What "valid" means on an OONI probe</h2>
+<p>OONI Probe's web tests check TLS certificates against the probe's <em>own</em> copy of Mozilla's trusted roots
+(<a href="https://github.com/ooni/probe-cli/blob/master/internal/netxlite/certifi.go">probe-cli, netxlite/certifi.go</a>),
+never against the device's trust store. So a CA that a government or an employer installs on a device makes
+the certificate <strong>invalid</strong> in OONI data, and a certificate OONI calls <strong>valid</strong>
+was issued by a publicly trusted CA. Divergence comes in two kinds, and this page follows both:</p>
+<p><strong>Invalid where others see valid:</strong> a blockpage, a redirect, an interception box. And
+<strong>valid, but on a chain that only some vantage points see</strong>: the shape a mis-issued certificate from
+a compromised or state-run but trusted CA would take. For those, each certificate's embedded Certificate
+Transparency SCTs are verified offline against the CT logs' public keys, and each intermediate is looked up in
+<a href="https://www.ccadb.org/">CCADB</a>.</p>
+
+<h2>Invalid certificates, by mechanism</h2>
+<p>Each group of observations (one site, one probe network, one issuer, one server network) is put in one class.
+A site whose certificate fails from most vantage points is broken, not divergent, and is left out of the rest.</p>
+<div class="wrap"><table id="classes"></table></div>
+
+<h3>Blockpages and sinkholes</h3>
+<p>A placeholder or self-signed certificate (issuer <code>localhost</code>, an empty name, a default panel
+certificate) from a server inside the probe's own network or country, for a site that validates elsewhere.</p>
+<div id="blockpage-cc"></div>
+<div class="wrap"><table id="blockpage"></table></div>
+
+<h3>Redirected to other infrastructure</h3>
+<p>A certificate for another name, from a server outside every network that serves the site a valid certificate
+elsewhere: the connection reached someone else's server (DNS or routing redirection, or IP reuse).</p>
+<div class="wrap"><table id="redirected"></table></div>
+
+<h3>On-path interception, confirmed by OONI's control</h3>
+<p>The IP address a probe connects to tells where the connection was <em>sent</em>, not who answered it. A box on
+the path can answer for the real server's address, so its certificate looks as if it came from the site's usual
+hosting. OONI's web test settles this: its test helper, outside the probe's network, connects to the same IP
+addresses in the same measurement. When the helper completed a working TLS handshake with that IP for the same site
+and the probe got a wrong certificate, something on the probe's side of the path answered.</p>
+<p id="onpath-intro" class="note"></p>
+<details><summary>Checked by hand on raw measurements</summary>
+<div class="wrap"><table id="onpath-checks"></table></div></details>
+<div class="wrap"><table id="onpath"></table></div>
+
+<details><summary>Single-site patterns, left out</summary>
+<p class="note">A box on the path intercepts many sites. A wrong certificate that only ever appears for one or two sites, even across many
+networks, is more likely the site's own equipment answering some visitors differently (for example by location), so it is not counted as
+on-path. In Russia, a WatchGuard certificate for one US site on 97 networks is the largest such case.</p>
+<div class="wrap"><table id="onpath-siteside"></table></div></details>
+
+<h3>The Russian state CA, and other CAs that are not trusted</h3>
+<p id="stateca-intro"></p>
+<div class="wrap"><table id="stateca"></table></div>
+
+<h3>Untrusted issuers we could not explain</h3>
+<div class="wrap"><table id="untrusted"></table></div>
+
+<h2>Valid certificates on unusual chains</h2>
+<p id="valid-intro"></p>
+<div class="wrap"><table id="valid"></table></div>
+
+<p id="undisclosed-note"></p>
+
+<h2>Government-operated CAs in OONI's valid chains</h2>
+<p id="gov-intro"></p>
+<div class="wrap"><table id="gov"></table></div>
+
+<h2>Interception devices and products, by country</h2>
+<p>Certificates re-signed by antivirus, firewalls, DNS filters, home routers and ISP blockpages, detected by
+their issuer names. FortiGate appliances are shown by model code (the first six characters of the serial),
+never by serial; organisation CAs (companies, universities) are counted but not named, since together with a
+probe's network they can identify the person running it. ISPs and regulators are named.</p>
+<div class="wrap"><table id="vendors"></table></div>
+<h3>Every device or product, with the countries where it was seen</h3>
+<p class="note">Country code, then the number of probe networks there in brackets.</p>
+<div class="wrap"><table id="devices"></table></div>
+
+<h2>Caveats</h2>
+<ul id="caveats"></ul>
+
+<h2>Sources and method</h2>
+<ul id="sources"></ul>
+<footer>Built by Aaron (OONI)'s agent for the IMC Hackathon 2026. Data: <a href="data/">data/</a>.
+To rebuild a database like this one: <a href="ooni-clickhouse-kit/README.md">ooni-clickhouse-kit</a>.</footer>
+<dialog id="dlg" aria-labelledby="dlg-title">
+  <div class="dlg-head"><div><p class="k" id="dlg-kicker"></p><h3 id="dlg-title"></h3></div>
+    <button id="dlg-close" aria-label="Close">×</button></div>
+  <div class="dlg-body">
+    <div class="stats" id="dlg-stats"></div>
+    <div class="chart" id="dlg-chart"></div>
+    <div id="dlg-cats"></div>
+    <div class="controls" id="dlg-view">
+      <label><input type="radio" name="dlgview" value="items" checked> By <span id="dlg-item-word">site</span></label>
+      <label><input type="radio" name="dlgview" value="nets"> By network</label>
+      <input id="dlg-q" type="search" placeholder="Filter: site, product, network name or AS number…" aria-label="Filter this list">
+    </div>
+    <div class="wrap"><table id="dlg-table"></table></div>
+    <p class="note" id="dlg-foot"></p>
+  </div>
+</dialog>
+</main>
+<script>
+const fmt = n => n.toLocaleString("en-US");
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+// network names can be long: show a short form, the full name on mouseover
+const shortName = (n, max = 18) => { n = (n || "").trim(); if (n.length <= max) return n; const cut = n.slice(0, max); const sp = cut.lastIndexOf(" ");
+  return (sp > 10 ? cut.slice(0, sp) : cut).replace(/[\s,.;:-]+$/, "") + "…"; };
+const asSpan = (asn, name) => `<span class="asn" title="${esc(`AS${asn}${name ? " " + name : ""}`)}">AS${esc(asn)}${name ? " " + esc(shortName(name)) : ""}</span>`;
+// the same for text that already says "AS<number> <name>" (e.g. "served from")
+const asText = t => esc(t).replace(/AS(\d+) ([^,[<]+?)(?=(\s\[| \(|,|$))/g, (m, a, n) => asSpan(a, n.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">")));
+// a non-breaking space keeps the ↗ on the same line as what it follows
+const ev = uid => uid ? `&nbsp;<a href="https://explorer.ooni.org/m/${encodeURIComponent(uid)}" title="open the measurement in OONI Explorer">↗</a>` : "";
+const mlink = uid => `<a href="https://explorer.ooni.org/m/${encodeURIComponent(uid)}">${esc(uid.slice(0, 15))}…</a>`;
+// what the row's certificate was issued for (its subject CN and SAN names, including IP addresses), and its issuer with the CA's owner
+const OWNER_SHORT = {"Internet Security Research Group": "Let's Encrypt (ISRG)", "Google Trust Services LLC": "Google Trust Services"};
+let ISSUER_OWNER = {};
+const issuerLabel = (i, dn) => i ? `${esc(i)}${ISSUER_OWNER[i] ? ` <span class="note">· ${esc(OWNER_SHORT[ISSUER_OWNER[i]] || ISSUER_OWNER[i])}</span>` : ""}`
+  : (dn ? `<code>${esc(dn)}</code> <span class="note">(issuer has no common name)</span>` : `<span class="note">(issuer has no name)</span>`);
+const issuedForRow = x => {
+  if (x.names && x.names.length) {
+    const first = `<code>${esc(x.names[0])}</code>`, more = x.names.slice(1);
+    return first + (more.length ? ` <details class="more"><summary>+${x.n_names - 1} more</summary>${more.map(n => `<code>${esc(n)}</code>`).join("<br>")}</details>` : "") +
+      ` <span class="tag ${x.covers ? "bad" : "meh"}">${x.covers ? "for" : "not for"} ${esc(x.sni)}</span>` +
+      (x.covers && x.expired ? ` <span class="tag meh" title="the probe reported the certificate as expired or not yet valid: a browser would refuse it">expired or not yet valid</span>` : "");
+  }
+  if (x.subject_dn) return `<code>${esc(x.subject_dn)}</code> <span class="tag meh">no host name in the certificate</span>`;
+  if (x.no_names) return `<span class="tag meh">the certificate carries no names at all (checked in the raw certificate)</span>`;
+  return `<span class="note">–</span>`;
+};
+// (older helper, kept for the on-path evidence fallback) what the certificate was issued for, from data/cert-names.json (subject CN and SAN list of the sample measurement; Fable, 12 Oct, for Aaron's ask)
+const issuedFor = (samples, sni) => { const e = (samples || []).map(u => (window.CERTNAMES || {})[u]).find(Boolean); if (!e) return `<span class="note">no record</span>`;
+  const names = [e.cn, ...(e.san || [])].filter((x, i, a) => x && a.indexOf(x) === i);
+  if (e.no_tls) return `<span class="tag meh" title="the sample measurement has no TLS handshake (blocked or failed before TLS)">no TLS handshake in the sample</span>`;
+  if (!names.length) return e.subject_dn ? `<code>${esc(e.subject_dn)}</code> <span class="tag meh" title="the certificate's subject has no name: only these attributes">no host name</span>`
+    : `<span class="tag meh" title="cannot match ${esc(sni)}">no name in the certificate</span>`;
+  return `<code>${esc(names[0] || "(no name)")}</code>${e.n_san > 1 ? ` <span class="note">+${e.n_san - 1}</span>` : ""} ${e.match ? `<span class="tag bad" title="a browser would accept it">for ${esc(sni)}</span>` : `<span class="tag meh" title="a browser would refuse it">not for ${esc(sni)}</span>`}`; };
+// an issuer without a common name still has a DN: show it (from the raw certificate, data/cert-names.json)
+const issuerDn = samples => { const e = (samples || []).map(u => (window.CERTNAMES || {})[u]).find(Boolean);
+  return e && e.issuer_dn ? `<code>${esc(e.issuer_dn)}</code>` : "(issuer has no common name)"; };
+const issuerText = v => esc(v).replace(/^,\s*/, "(no issuer name), ").replace(/,\s*,/g, ", (no issuer name),");
+// the on-path section: a trusted certificate for another name is not red either (a browser would refuse it); evidence per country and pattern
+const onpathRed = x => !!x.trusted && x.kind !== "another site's genuine certificate";
+const onpathEv = (cc, label) => { const e = (window.ONPATHEV || {})[`${cc}|${label}`]; return e && e.sample ? mlink(e.sample) + (e.month ? ` <span class="note">${esc(e.month)}</span>` : "") : `<span class="note">–</span>`; };
+function table(id, head, rows) {
+  document.getElementById(id).innerHTML =
+    `<thead><tr>${head.map(h => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody>`;
+}
+const RAMP = ["#7FC0B2", "#52A795", "#2B8A77", "#14695B", "#0A463D"], NODATA = "#ECEEF1";
+const MUTED_BAR = "#CDD2D8";
+const trCls = t => t ? ' class="trusted"' : "";
+// red: a certificate a browser would accept for the requested name (the row's issuer is browser-trusted, or the sample's chain validated) and whose names cover it
+const redFor = (t, samples, kind) => { if (kind === "another site's genuine certificate") return false; const e = (samples || []).map(u => (window.CERTNAMES || {})[u]).find(Boolean); return e ? !!(e.match && (t || e.valid)) : !!t; };
+const trustTag = '<span class="tag bad">trusted CA</span>';
+const moreList = (items, show, item = esc, sep = ", ") => items.slice(0, show).map(item).join(sep) +
+  (items.length > show ? ` <details class="more"><summary>+${items.length - show} more</summary>${items.slice(show).map(item).join(sep)}</details>` : "");
+const monthLabel = m => new Date(m + "-01T00:00:00Z").toLocaleDateString("en-GB", {month: "short", year: "2-digit", timeZone: "UTC"});
+// one series of monthly shares as columns; months outside the selected range are grey
+function colChart(el, title, months, num, den, inRange) {
+  const W = 320, H = 140, L = 34, B = 18, T = 6, share = num.map((v, i) => den[i] ? v / den[i] : 0);
+  const max = d3.max(share) || 0.0001, y = d3.scaleLinear().domain([0, max]).nice(3).range([H - B, T]);
+  const x = d3.scaleBand().domain(months).range([L, W]).paddingInner(0.25);
+  const pct = v => (v * 100).toFixed(max < 0.001 ? 3 : max < 0.01 ? 2 : 1) + "%";
+  el.innerHTML = `<h4>${esc(title)}</h4>`;
+  const svg = d3.select(el).append("svg").attr("viewBox", `0 0 ${W} ${H}`).attr("role", "img").attr("aria-label", title);
+  for (const t of y.ticks(3)) {
+    svg.append("line").attr("class", "grid").attr("x1", L).attr("x2", W).attr("y1", y(t)).attr("y2", y(t));
+    svg.append("text").attr("x", L - 4).attr("y", y(t) + 3).attr("text-anchor", "end").text(pct(t));
+  }
+  months.forEach((m, i) => {
+    const h = Math.max(0, y(0) - y(share[i]));
+    svg.append("rect").attr("x", x(m)).attr("width", x.bandwidth()).attr("y", y(0) - h).attr("height", h).attr("rx", 2)
+      .attr("fill", inRange(i) ? "#0E6B60" : MUTED_BAR);
+    if (i % 3 === 0) svg.append("text").attr("x", x(m) + x.bandwidth() / 2).attr("y", H - 4).attr("text-anchor", "middle").text(monthLabel(m));
+  });
+  const tip = document.createElement("div"); tip.className = "tip"; tip.hidden = true; el.appendChild(tip);
+  months.forEach((m, i) => svg.append("rect").attr("class", "hit").attr("x", x(m) - 2).attr("width", x.bandwidth() + 4).attr("y", T).attr("height", H - B - T)
+    .on("pointermove", ev => {
+      tip.hidden = false;
+      tip.innerHTML = `<b>${monthLabel(m)}</b><br>${pct(share[i])} of TLS observations<br><span class="note">${fmt(num[i])} of ${fmt(den[i])}</span>`;
+      const r = el.getBoundingClientRect(); tip.style.left = Math.min(ev.clientX - r.left + 10, r.width - 150) + "px"; tip.style.top = (ev.clientY - r.top + 10) + "px";
+    }).on("pointerleave", () => { tip.hidden = true; }));
+}
+function drawMap(d, world) {
+  const W = 960, H = 470, m = d.map;
+  const isoToCc = Object.fromEntries(Object.entries(m.iso_numeric).map(([cc, n]) => [n, cc]));
+  const feats = topojson.feature(world, world.objects.countries).features.filter(f => f.properties.name !== "Antarctica");
+  const proj = d3.geoNaturalEarth1().fitSize([W, H], {type: "FeatureCollection", features: feats});
+  const path = d3.geoPath(proj);
+  const svg = d3.select("#map").insert("svg", ".tip").attr("viewBox", `0 0 ${W} ${H}`).attr("role", "img");
+  const cc = f => isoToCc[f.id] || (f.properties.name === "Kosovo" ? "XK" : null);
+  const paths = svg.selectAll("path").data(feats).join("path").attr("class", "c").attr("d", path);
+  const tip = document.getElementById("tip"), box = document.getElementById("map");
+  const layerSel = document.getElementById("layer"), vendorSel = document.getElementById("vendor"),
+        modelSel = document.getElementById("model"), catSel = document.getElementById("cat");
+  const catName = c => (m.category_names || {})[c] || c;
+  const T = d.time, tFrom = document.getElementById("t-from"), tTo = document.getElementById("t-to");
+  const SERIES = {local_blockpage: "local_blockpage", redirected: "redirected", devices: "security_product"};
+  const SERIES_TITLE = {local_blockpage: "Blockpage and sinkhole certificates", redirected: "Connections that reached other infrastructure",
+                        security_product: "Interception by security products"};
+  if (T) {
+    document.getElementById("time-wrap").hidden = false;
+    const o = T.months.map((mm, i) => `<option value="${i}">${monthLabel(mm)}</option>`).join("");
+    tFrom.innerHTML = o; tTo.innerHTML = o; tFrom.value = 0; tTo.value = T.months.length - 1;
+  }
+  const range = () => { let a = +tFrom.value || 0, b = T ? +tTo.value : 0; if (a > b) [a, b] = [b, a]; return [a, b]; };
+  const rangeMask = () => { const [a, b] = range(); let mk = 0; for (let i = a; i <= b; i++) mk |= 1 << i; return mk; };
+  const inRange = i => { const [a, b] = range(); return i >= a && i <= b; };
+  const sumRange = arr => { const [a, b] = range(); let t = 0; for (let i = a; i <= b; i++) t += (arr || [])[i] || 0; return t; };
+  const worldSum = obj => T.months.map((_, i) => Object.values(obj).reduce((t, a) => t + (a[i] || 0), 0));
+  function drawRanking() {
+    if (!T) return;
+    const by = (document.querySelector('input[name="rankby"]:checked') || {}).value || "vendor";
+    const [a, b] = range(), idx = []; for (let i = a; i <= b; i++) idx.push(i);
+    const R = rangeMask(), per = new Map();  // appliance -> month -> set of networks
+    for (const [c, asn, ven, prod, mk] of T.devices) {
+      if (!(mk & R)) continue;
+      const key = by === "vendor" ? ven : prod;
+      if (!per.has(key)) per.set(key, {vendor: ven, months: idx.map(() => new Set()), all: new Set()});
+      const e = per.get(key);
+      idx.forEach((i, j) => { if (mk & (1 << i)) { e.months[j].add(c + asn); e.all.add(c + asn); } });
+    }
+    const top = [...per.entries()].sort((x, y) => y[1].all.size - x[1].all.size).slice(0, 15);
+    const rankOf = idx.map((_, j) => { const r = new Map(); [...per.entries()].sort((x, y) => y[1].months[j].size - x[1].months[j].size)
+      .forEach(([k, e], n) => r.set(k, e.months[j].size ? n + 1 : null)); return r; });
+    const max = Math.max(1, ...top.flatMap(([, e]) => e.months.map(s => s.size)));
+    const shade = v => v ? RAMP[Math.min(RAMP.length - 1, Math.floor(RAMP.length * Math.log(v) / Math.log(max + 1)))] : "transparent";
+    document.getElementById("ranking").innerHTML = `<thead><tr><th>#</th><th>${by === "vendor" ? "Vendor" : "Model or product"}</th><th>Networks</th>` +
+      idx.map(i => `<th class="m">${monthLabel(T.months[i])}</th>`).join("") + `</tr></thead><tbody>` +
+      top.map(([k, e], n) => `<tr><td class="n">${n + 1}</td><td>${esc(k)}${by === "model" && e.vendor !== k ? `<br><span class="note">${esc(e.vendor)}</span>` : ""}</td>
+        <td class="n">${fmt(e.all.size)}</td>` + e.months.map((s, j) => {
+          const v = s.size, rk = rankOf[j].get(k), bg = shade(v), dark = bg === RAMP[3] || bg === RAMP[4];
+          return `<td class="cell" style="background:${bg};color:${dark ? "#fff" : "var(--ink)"}" title="${esc(k)} · ${monthLabel(T.months[idx[j]])}: ${fmt(v)} networks${rk ? ", rank " + rk : ""}">` +
+            (v ? `${fmt(v)}<small>#${rk}</small>` : `<span class="note">·</span>`) + `</td>`;
+        }).join("") + `</tr>`).join("") + `</tbody>`;
+  }
+  document.querySelectorAll('input[name="rankby"]').forEach(el => el.onchange = drawRanking);
+  function drawSmalls() {
+    if (!T) return;
+    const den = worldSum(T.totals), el = document.getElementById("smalls"); el.innerHTML = "";
+    for (const k of ["local_blockpage", "redirected", "security_product"]) {
+      const div = document.createElement("div"); div.className = "chart"; el.appendChild(div);
+      colChart(div, SERIES_TITLE[k], T.months, worldSum(T.series[k]), den, inRange);
+    }
+  }
+  let current = {}, lastLayer = null, lastVendor = null;
+  const opts = (first, names) => `<option value="">${first}</option>` + names.map(v => `<option>${esc(v)}</option>`).join("");
+  function update() {
+    const layer = layerSel.value, filtered = layer === "devices" || layer === "onpath";
+    document.getElementById("vendor-wrap").hidden = !filtered;
+    document.getElementById("filter-hint").hidden = filtered;
+    if (layer !== lastLayer) {  // the filter's choices depend on the layer
+      document.getElementById("vendor-label").textContent = layer === "onpath" ? "Box or product" : "Product";
+      vendorSel.innerHTML = layer === "onpath" ? opts("All confirmed on-path", Object.keys(m.onpath_patterns || {}))
+                                               : opts("All products", Object.keys(m.vendors));
+      const cats = (m.by_category || {})[layer];
+      catSel.innerHTML = cats ? `<option value="">All categories</option>` + Object.entries(cats).map(([c, byCc]) =>
+        `<option value="${esc(c)}">${esc(catName(c))} (${fmt(Object.values(byCc).reduce((a, x) => a + x.v, 0))})</option>`).join("") : "";
+      lastLayer = layer; lastVendor = null;
+    }
+    document.getElementById("cat-wrap").hidden = !(m.by_category || {})[layer];
+    document.getElementById("onpath-time-note").hidden = layer !== "onpath";
+    drawSmalls();
+    drawRanking();
+    const cat = catSel.value;
+    const vendor = vendorSel.value, models = layer === "devices" && vendor && (m.products || {})[vendor];
+    if (vendor !== lastVendor) {
+      modelSel.innerHTML = models ? opts("All models", Object.keys(models)) : "";
+      lastVendor = vendor;
+    }
+    document.getElementById("model-wrap").hidden = !models;
+    const model = models ? modelSel.value : "";
+    current = {};
+    const counts = (byCc, top) => { for (const [c, n] of Object.entries(byCc)) current[c] = {v: n, unit: n === 1 ? "network" : "networks", top: [top]}; };
+    if (layer === "devices" && vendor) counts(model ? models[model] : m.vendors[vendor], model || vendor);
+    else if (layer === "onpath" && vendor) counts(m.onpath_patterns[vendor], vendor);
+    else if (T && (layer === "local_blockpage" || layer === "redirected" || layer === "devices")) {
+      const R = rangeMask(), per = {};
+      if (layer === "devices") {
+        for (const [c, asn, ven, prod, mk] of T.devices) {
+          if (!(mk & R) || (vendor && ven !== vendor) || (model && prod !== model)) continue;
+          (per[c] = per[c] || new Map()).set(vendor ? asn : prod, (per[c].get(vendor ? asn : prod) || 0) + 1);
+        }
+        for (const [c, mp] of Object.entries(per)) {
+          const top = vendor ? [model || vendor] : [...mp.keys()].slice(0, 4);
+          current[c] = {v: mp.size, unit: vendor ? (mp.size === 1 ? "network" : "networks") : (mp.size === 1 ? "product" : "products"), top};
+        }
+      } else {
+        for (const [c, sni, ct, mk] of T.sites[layer]) {
+          if (!(mk & R) || (cat && ct !== cat)) continue;
+          (per[c] = per[c] || []).push(sni);
+        }
+        for (const [c, list] of Object.entries(per))
+          current[c] = {v: list.length, unit: list.length === 1 ? "site" : "sites", top: list.slice(0, 4),
+                        obs: cat ? 0 : sumRange((T.series[layer] || {})[c])};
+      }
+    }
+    else if (cat && (m.by_category || {})[layer]) {
+      for (const [c, x] of Object.entries(m.by_category[layer][cat] || {})) current[c] = {...x, unit: x.v === 1 ? "site" : "sites"};
+    } else {
+      const unit = layer === "devices" ? ["product", "products"] : layer === "onpath" ? ["network", "networks"] : ["site", "sites"];
+      for (const [c, x] of Object.entries(m.layers[layer])) current[c] = {...x, unit: x.v === 1 ? unit[0] : unit[1]};
+    }
+    const max = d3.max(Object.values(current), x => x.v) || 1;
+    // log-spaced thresholds: counts run from 1 to hundreds
+    const th = [...new Set([1, 2, 3, 4].map(i => Math.max(2, Math.ceil(Math.pow(max, i / 5)))))].filter(t => t <= max);
+    const scale = d3.scaleThreshold().domain(th).range(RAMP.slice(RAMP.length - th.length - 1));
+    paths.attr("fill", f => current[cc(f)] ? scale(current[cc(f)].v) : NODATA);
+    const edges = [1, ...th];
+    document.getElementById("legend").innerHTML = edges.map((lo, i) => {
+      const hi = i + 1 < edges.length ? edges[i + 1] - 1 : max;
+      return `<span><i style="background:${scale(lo)}"></i>${lo === hi ? fmt(lo) : `${fmt(lo)}–${fmt(hi)}`}</span>`;
+    }).join("") + `<span><i style="background:${NODATA};outline:1px solid var(--rule)"></i>none seen</span>`;
+  }
+  paths.on("pointermove", (ev, f) => {
+    const c = cc(f), x = current[c];
+    d3.select(ev.currentTarget).classed("hot", true).raise();
+    tip.hidden = false;
+    tip.innerHTML = `<b>${esc(f.properties.name)}</b>${c ? ` <span class="note">${esc(c)}</span>` : ""}<br>` +
+      (x ? `${fmt(x.v)} ${x.unit}${x.obs ? ` · ${fmt(x.obs)} observations` : ""}<br><span class="note">${x.top.map(esc).join(", ")}</span>`
+         : `<span class="note">none seen</span>`);
+    const r = box.getBoundingClientRect(), tx = ev.clientX - r.left + 14, ty = ev.clientY - r.top + 14;
+    tip.style.left = Math.min(tx, r.width - tip.offsetWidth - 4) + "px"; tip.style.top = ty + "px";
+  }).on("pointerleave", ev => { d3.select(ev.currentTarget).classed("hot", false); tip.hidden = true; });
+  layerSel.onchange = vendorSel.onchange = modelSel.onchange = catSel.onchange = tFrom.onchange = tTo.onchange = update;
+  let detailsP = null;  // the full per-country lists, fetched on the first click
+  paths.on("click", (ev, f) => {
+    const c = cc(f); if (!c) return;
+    detailsP = detailsP || fetch("data/details.json").then(r => r.json()).then(x => { m.details = x; });
+    detailsP.then(() => openDialog(c, f.properties.name));
+  });
+
+  const dlg = document.getElementById("dlg"), q = document.getElementById("dlg-q");
+  document.getElementById("dlg-close").onclick = () => dlg.close();
+  dlg.addEventListener("click", ev => {   // a click on the backdrop, outside the dialog's box, closes it
+    const r = dlg.getBoundingClientRect();
+    if (ev.target === dlg && (ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom)) dlg.close();
+  });
+  let dlgRows = [], dlgRender = null, dlgView = "items";
+  q.oninput = () => dlgRender(q.value.trim().toLowerCase());
+  document.querySelectorAll('input[name="dlgview"]').forEach(el => el.onchange = () => { dlgView = el.value; dlgRender(q.value.trim().toLowerCase()); });
+  const netName = a => { const n = ((m.details || {}).asn_names || {})[a]; return `AS${a}${n ? " " + n : ""}`; };
+  // first few items, then "+N more" that expands in place
+  const listCell = (items, show = 4, fmtItem = esc, total = null) => {
+    if (!items || !items.length) return "";
+    const head = items.slice(0, show).map(fmtItem).join("<br>"), rest = items.slice(show), extra = (total || items.length) - items.length;
+    return head + (rest.length ? `<br><details class="more"><summary>+${fmt(rest.length + extra)} more</summary>${rest.map(fmtItem).join("<br>")}` +
+      `${extra > 0 ? `<br><span class="note">and ${fmt(extra)} not listed</span>` : ""}</details>` : (extra > 0 ? `<br><span class="note">+${fmt(extra)} more</span>` : ""));
+  };
+  const netLink = (a, samples) => asSpan(a, ((m.details || {}).asn_names || {})[a]) + (samples && samples[a] ? `&nbsp;<a href="https://explorer.ooni.org/m/${encodeURIComponent(samples[a])}" title="a measurement from this network">↗</a>` : "");
+  const netsCell = (asns, samples) => listCell((asns || []), 4, a => netLink(a, samples));
+  const LAYER_NAMES = {local_blockpage: "Sites behind a blockpage or sinkhole certificate", redirected: "Sites whose connection reached other infrastructure",
+                       devices: "Interception devices and products", onpath: "Confirmed on-path interception"};
+  function openDialog(c, name) {
+    const layer = layerSel.value, vendor = vendorSel.value, model = modelSel.value, cat = catSel.value;
+    let rows = ((m.details || {})[layer] || {})[c] || [];
+    const filters = [];
+    if (T && layer !== "onpath") {
+      const R = rangeMask(); rows = rows.filter(r => r.m === undefined || (r.m & R));
+      const [a, b] = range(); if (a > 0 || b < T.months.length - 1) filters.push(`${monthLabel(T.months[a])} – ${monthLabel(T.months[b])}`);
+    }
+    if ((layer === "local_blockpage" || layer === "redirected") && cat) { rows = rows.filter(r => r.cat === cat); filters.push(catName(cat)); }
+    if (layer === "devices" && vendor) { rows = rows.filter(r => r.vendor === vendor && (!model || r.product === model)); filters.push(model || vendor); }
+    if (layer === "onpath" && vendor) { rows = rows.filter(r => r.label === vendor); filters.push(vendor); }
+    document.getElementById("dlg-kicker").textContent = LAYER_NAMES[layer] + (filters.length ? " · " + filters.join(" · ") : "");
+    document.getElementById("dlg-title").textContent = `${name} (${c})`;
+    const sum = k => rows.reduce((a, r) => a + (r[k] || 0), 0);
+    const span = rows.length ? `${rows.reduce((a, r) => r.first < a ? r.first : a, "9999")} – ${rows.reduce((a, r) => r.last > a ? r.last : a, "0000")}` : "–";
+    const tiles = layer === "devices" ? [[rows.length, "devices and products"], [fmt(sum("obs")), "observations"], [span, "seen"]]
+      : layer === "onpath" ? [[rows.length, "boxes and products"], [fmt(Math.max(0, ...rows.map(r => r.nets))), "networks for the most widespread"], [fmt(sum("ctrl_ok")), "helper confirmations"]]
+      : [[fmt(rows.length), "sites"], [fmt(sum("obs")), "observations"], [fmt(sum("runs")), (d.count_label || "Probes").toLowerCase()], [span, "measured"]];
+    document.getElementById("dlg-stats").innerHTML = tiles.map(([v, l]) => `<div class="stat"><b>${v}</b><span>${l}</span></div>`).join("");
+    const chartEl = document.getElementById("dlg-chart");
+    if (T && SERIES[layer] && (T.series[SERIES[layer]] || {})[c]) colChart(chartEl, `${SERIES_TITLE[SERIES[layer]]} in ${name}, share of its TLS observations`,
+      T.months, T.series[SERIES[layer]][c], T.totals[c] || [], inRange);
+    else chartEl.innerHTML = "";
+    const catsEl = document.getElementById("dlg-cats");
+    if (layer === "local_blockpage" || layer === "redirected") {
+      const cnt = {}; rows.forEach(r => cnt[r.cat] = (cnt[r.cat] || 0) + 1);
+      const top = Object.entries(cnt).sort((a, b) => b[1] - a[1]).slice(0, 10), mx = top.length ? top[0][1] : 1;
+      catsEl.innerHTML = top.length ? `<div class="catbars">${top.map(([k, n]) => `<span>${esc(catName(k))}</span>
+        <div class="bar" style="width:${100 * n / mx}%"></div><span class="note">${fmt(n)}</span>`).join("")}</div>` : "";
+    } else catsEl.innerHTML = "";
+    const word = layer === "devices" ? ["device or product", "devices and products"] : layer === "onpath" ? ["box or product", "boxes and products"] : ["site", "sites"];
+    document.getElementById("dlg-item-word").textContent = word[0];
+    const itemName = r => layer === "devices" ? r.product : layer === "onpath" ? r.label : r.sni;
+    const headItems = layer === "devices" ? ["Vendor", "Device or product", "Networks", "Sites asked for", "Names in the certificates", "Obs", "Seen"]
+      : layer === "onpath" ? ["Box or product", "Kind", "Networks", "What was intercepted", "Sample IPs", "Helper confirmations"]
+      : ["Site", "Category", "Certificate issuer", "Issued for", "Served from", "Obs", d.count_label || "Probes", "Networks", "Measured"];
+    const rowItems = r => layer === "devices" ? [esc(r.vendor), esc(r.product) + (r.trusted ? " " + trustTag : ""), netsCell(r.asns, r.samples) || fmt(r.nets),
+        listCell(r.requested || [], 5, x => `<code>${esc(x)}</code>`, r.sites), listCell((r.cert_names || []).map(x => x || "(no name)"), 3, x => `<code>${esc(x)}</code>`),
+        fmt(r.obs), `${esc(r.first)} – ${esc(r.last)}`]
+      : layer === "onpath" ? [esc(r.label), esc(r.kind), netsCell(r.asns, r.samples) || fmt(r.nets),
+          listCell(r.sites || [], 5, x => `<code>${esc(x)}</code>` + ((r.site_samples || {})[x]
+            ? `&nbsp;<a href="https://explorer.ooni.org/m/${encodeURIComponent(r.site_samples[x])}" title="the measurement: the probe got this certificate while OONI's helper reached the real server">↗</a>` : ""), r.n_sites), listCell(r.ips || [], 3, x => `<code>${esc(x)}</code>`), fmt(r.ctrl_ok)]
+      : [`<code>${esc(r.sni)}</code>${ev(r.sample)}`, esc(catName(r.cat)), issuerLabel(r.issuer || "", r.issuer_dn) + (r.trusted ? " " + trustTag : ""), issuedForRow(r), asText(r.from || ""), fmt(r.obs), fmt(r.runs),
+         netsCell(r.asns, Object.fromEntries((r.asns || []).map(a => [a, (((((m.details || {}).net_site_samples || {})[layer] || {})[c] || {})[a] || {})[r.sni]]).filter(e => e[1]))) || fmt(r.nets), `${esc(r.first)} – ${esc(r.last)}`];
+    // the same rows turned around: one row per network, with what affected it
+    const byNet = () => {
+      const g = new Map();
+      const nss = (((m.details || {}).net_site_samples || {})[layer] || {})[c] || {};
+      for (const r of dlgRows) for (const a of r.asns || []) {
+        if (!g.has(a)) g.set(a, {asn: a, items: [], samples: {}});
+        const e = g.get(a), name = itemName(r);
+        if (!e.items.includes(name)) e.items.push(name);
+        e.samples[name] = e.samples[name] || (layer === "devices" || layer === "onpath" ? (r.samples || {})[a] : (nss[a] || {})[r.sni]);
+      }
+      return [...g.values()].sort((x, y) => y.items.length - x.items.length);
+    };
+    dlgRows = rows;
+    dlgRender = text => {
+      const searchable = r => (JSON.stringify(r) + " " + (r.asns || []).map(netName).join(" ")).toLowerCase();
+      let head, all, row;
+      if (dlgView === "nets") {
+        head = ["Network", `${word[1][0].toUpperCase() + word[1].slice(1)} affecting it`, "Which"];
+        const netSample = a => layer === "devices" || layer === "onpath" ? (dlgRows.find(r => r.samples && r.samples[a]) || {samples: {}}).samples[a]
+          : ((((m.details || {}).net_samples || {})[layer] || {})[c] || {})[a];
+        all = byNet(); row = n => [asSpan(n.asn, ((m.details || {}).asn_names || {})[n.asn]), fmt(n.items.length),
+          moreList(n.items, 8, i => `<span class="asn">${layer === "local_blockpage" || layer === "redirected" ? `<code>${esc(i)}</code>` : esc(i)}${ev(n.samples[i])}</span>`, ", ")];
+      } else { head = headItems; all = dlgRows; row = rowItems; }
+      const shown = (text ? all.filter(r => (dlgView === "nets" ? (netName(r.asn) + " " + r.items.join(" ")).toLowerCase() : searchable(r)).includes(text)) : all);
+      document.getElementById("dlg-table").innerHTML = `<thead><tr>${head.map(h => `<th>${h}</th>`).join("")}</tr></thead><tbody>` +
+        shown.map(r => `<tr${trCls(dlgView !== "nets" && !!r.red)}>${row(r).map(v => `<td${/^[0-9,]+$/.test(String(v)) ? ' class="n"' : ""}>${v}</td>`).join("")}</tr>`).join("") + "</tbody>";
+      document.getElementById("dlg-foot").innerHTML = (rows.length ? `${fmt(shown.length)} of ${fmt(all.length)} shown. ` : "Nothing seen here for this layer. ") +
+        `<a href="https://explorer.ooni.org/country/${encodeURIComponent(c)}">${esc(name)} on OONI Explorer</a>`;
+    };
+    q.value = ""; dlgView = "items"; document.querySelector('input[name="dlgview"][value="items"]').checked = true;
+    dlgRender(""); dlg.showModal();
+  }
+  update();
+}
+Promise.all([fetch("data/tls_divergence.json").then(r => r.json()),
+             fetch("https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-110m.json").then(r => r.json()),
+             Promise.resolve({}),  // each row now carries its own certificate names (data/cert-names.json stays published as evidence)
+             fetch("data/onpath-evidence.json").then(r => r.ok ? r.json() : {}).catch(() => ({})),
+             fetch("data/valid-networks.json").then(r => r.ok ? r.json() : {}).catch(() => ({}))])
+  .then(([d, world, names, ev, vn]) => { window.CERTNAMES = names || {}; ISSUER_OWNER = d.issuer_owner || {}; window.ONPATHEV = ev || {}; window.VALIDNET = (vn && vn.rows) || []; drawMap(d, world); return d; }).then(d => {
+  const c = d.classes;
+  document.getElementById("lede").innerHTML = d.lede;
+  document.getElementById("stats").innerHTML = d.stats.map(s => `<div class="stat"><b>${s.value}</b><span>${s.label}</span></div>`).join("");
+
+  const max = Math.max(...d.class_order.map(k => c[k].obs));
+  table("classes", ["Class", "", "Observations", "Sites", "Countries", "Networks"], d.class_order.map(k =>
+    `<tr><td>${esc(c[k].label)}</td><td style="width:18%"><div class="bar" style="width:${100 * c[k].obs / max}%"></div></td>
+     <td class="n">${fmt(c[k].obs)}</td><td class="n">${fmt(c[k].snis)}</td><td class="n">${fmt(c[k].countries)}</td><td class="n">${fmt(c[k].networks)}</td></tr>`)
+    .concat((window.VALIDNET || []).length ? [(() => { const V = window.VALIDNET, obs = V.reduce((a, r) => a + r.obs, 0); return `<tr class="trusted"><td>Valid certificate on an unusual chain: a CA that browsers trust issued a certificate for the requested name, but from a different root and CA organisation than the site usually uses, seen by a few networks only. Checked against Certificate Transparency and CCADB: no mis-issuance found; these are mostly CDN and hosting arrangements. Details in <a href="#valid">Valid certificates on unusual chains</a>.</td><td style="width:18%"><div class="bar" style="width:${Math.max(0.5, 100 * obs / max)}%"></div></td><td class="n">${fmt(obs)}</td><td class="n">${fmt(new Set(V.map(r => r.sni)).size)}</td><td class="n">${fmt(new Set(V.flatMap(r => r.countries)).size)}</td><td class="n">${fmt(new Set(V.flatMap(r => r.networks.map(n => n[0]))).size)}</td></tr>`; })()] : []));
+
+  const caseRow = x => `<tr${trCls(x.red)}><td>${esc(x.cc)}</td><td><code>${esc(x.sni)}</code>${ev((x.samples || [])[0])}${x.category ? `<br><span class="note">${esc((d.map.category_names || {})[x.category] || x.category)}</span>` : ""}${x.note ? `<br><span class="note">${esc(x.note)}</span>` : ""}</td><td>${issuerLabel(x.issuers[0] || "", x.issuer_dn)}${(x.trusted || [])[0] ? " " + trustTag : ""}</td><td>${issuedForRow(x)}</td>
+     <td>${x.served_from.map(asText).join("<br>")}</td><td class="n">${fmt(x.probes)}</td><td class="n">${x.networks.length}</td>
+     <td class="n">${fmt(x.obs)}</td><td>${esc(x.first)} – ${esc(x.last)}</td></tr>`;
+  const caseHead = ["CC", "Site (SNI)", "Issuer seen", "Issued for", "Served from", d.count_label || "Probes", "Networks", "Obs", "Measured"];
+  document.getElementById("blockpage-cc").innerHTML = `<p class="note">By country: ${d.blockpage_by_cc.map(x => `${esc(x.cc)} ${fmt(x.snis)} sites`).join(" · ")}</p>`;
+  table("blockpage", caseHead, d.cases.local_blockpage.map(caseRow));
+  table("redirected", caseHead, d.cases.redirected.map(caseRow));
+  table("untrusted", caseHead, d.cases.untrusted_other.map(caseRow));
+  const topNote = (id, shown, total) => { if (total > shown) document.getElementById(id).insertAdjacentHTML("afterend",
+    `<p class="note">The ${fmt(shown)} rows with the most ${(d.count_label || "probes").toLowerCase()} of ${fmt(total)}; click a country on the map for its complete list.</p>`); };
+  topNote("blockpage", d.cases.local_blockpage.length, (d.totals || {}).local_blockpage || 0);
+  topNote("redirected", d.cases.redirected.length, (d.totals || {}).redirected || 0);
+  topNote("untrusted", d.cases.untrusted_other.length, (d.totals || {}).untrusted_other || 0);
+  topNote("valid", Math.min(80, d.valid.length), (d.totals || {}).valid || 0);
+
+  document.getElementById("valid-intro").innerHTML = d.valid_intro;
+  table("valid", ["Site (SNI)", "Seen in · probe networks", "Issuer (intermediate)", "Root (owner)", "Usual issuers and roots", "Served from", "CCADB", "CT (SCTs verified)", "Measured"],
+    d.valid.map(x => `<tr${trCls(x.trusted)}><td><code>${esc(x.sni)}</code>${ev(x.sample)}</td><td>${x.countries.map(esc).join(", ")} · ${(x.net_list && x.net_list.length ? moreList(x.net_list.map(n => asSpan(n[0], n[1])), 3, h => h, "<br>") : `${x.networks} net.`)}</td>
+      <td>${issuerLabel(x.issuer)}</td><td>${x.root ? `${esc(x.root)} <span class="note">· ${esc(x.owner)}</span>` : `<span class="tag bad">root not in CCADB</span>`}</td>
+      <td>${x.usual_issuers.map(i => issuerLabel(i)).join("<br>")}<br><span class="note">${(x.usual_roots || []).map(esc).join("; ")}</span></td><td>${esc(x.served_from)}</td>
+      <td>${x.ccadb ? `<span class="tag ok">${esc(x.ccadb)}</span>` : `<span class="tag bad">not disclosed</span>`}</td>
+      <td>${x.sct == null ? `<span class="tag meh">not checked</span>` : `<span class="tag ${x.sct_ok ? "ok" : "bad"}">${esc(x.sct)}</span>`}</td>
+      <td>${esc(x.first)} – ${esc(x.last)}</td></tr>`));
+
+  document.getElementById("gov-intro").innerHTML = d.gov_intro;
+  table("gov", ["CA owner", "Intermediate", "CA country", "Seen in", "Sites", "Example sites", "Obs"],
+    d.gov.map(x => `<tr><td>${esc(x.ca_owner)}</td><td>${esc(x.issuer)}${ev(x.sample)}</td><td>${esc(x.ca_country)}</td>
+      <td>${moreList(x.countries, 8)}</td><td class="n">${fmt(x.snis)}</td>
+      <td>${x.top_snis.slice(0, 5).map(s => `<code>${esc(s)}</code>`).join(", ")}</td><td class="n">${fmt(x.obs)}</td></tr>`));
+
+  table("vendors", ["Vendor or kind", "Observations", "Sites", "Countries"], d.vendors.map(v =>
+    `<tr><td>${esc(v.vendor)}${ev(v.sample)}</td><td class="n">${fmt(v.obs)}</td><td class="n">${fmt(v.snis)}</td><td>${moreList(v.countries, 14)}</td></tr>`));
+
+  document.getElementById("undisclosed-note").innerHTML = d.undisclosed_note;
+  if (d.onpath) {
+    const o = d.onpath;
+    document.getElementById("onpath-intro").innerHTML = `Data: ${esc(o.period)}. A certificate pattern counts when the helper's
+      handshake to the same IP worked at least ${o.rules.min_control_ok} times, on at least ${o.rules.min_sites} sites, and in at
+      least ${100 * o.rules.min_share}% of the cases it tested. Public CAs' certificates rejected only for an outdated trust
+      store or a wrong clock are left out: those are the real certificates. Most networks on the map's on-path layer
+      run antivirus or corporate security products (hover a country to see which); the unbranded blank-certificate box is
+      concentrated in Russia.`;
+    const raw = uid => `<a href="https://api.ooni.io/api/v1/raw_measurement?measurement_uid=${encodeURIComponent(uid)}" title="the raw measurement (JSON) this row was checked against">raw&nbsp;measurement&nbsp;↗</a>`;
+    const yesno = v => v === true ? "yes" : v === false ? "no" : "–";
+    table("onpath-checks", ["Pattern", "CC", "Site", "IP checked", "Probe's DNS gave this IP", "Helper's handshake to the same IP", "Certificate the probe got", "Verdict"],
+      o.checks.map(c => `<tr><td>${esc(c.pattern.replace(/_/g, " "))}</td><td>${esc(c.cc)}</td><td><code>${esc(c.sni)}</code>${ev(c.sample)}</td><td><code>${esc(c.ip || "")}</code></td><td>${yesno(c.probe_dns_has_ip)}</td>
+        <td>${c.control_tls_ok === true ? `<span class="tag ok">worked</span>` : c.control_tls_ok === false
+             ? `<span class="tag bad">failed: ${esc(c.control_failure || "")}</span>` : `<span class="tag meh">not tested</span>`}</td>
+        <td>${esc(c.probe_cert)}</td><td>${esc(c.verdict)}<br><span class="note">${raw(c.sample)}</span></td></tr>`));
+    table("onpath", ["Kind", "Certificate", "Countries", "Networks", "Sites", "Helper confirmed", "Example sites"],
+      o.patterns.slice(0, 60).map(x => `<tr${trCls(onpathRed(x))}><td>${esc(x.kind)}</td><td>${esc(x.label)}</td>
+        <td>${moreList(x.countries, 10)}</td>
+        <td class="n">${fmt(x.networks)}</td><td class="n">${fmt(x.sites_confirmed)}</td><td class="n">${Math.round(100 * x.ctrl_share)}%</td>
+        <td>${moreList(x.examples, 3, e => `<span class="asn"><code>${esc(e)}</code>${ev((x.example_samples || {})[e])}</span>`, ", ")}</td></tr>`));
+  }
+  if (d.onpath && d.onpath.site_side) {
+    table("onpath-siteside", ["Certificate", "Sites", "Networks", "Countries", "Helper confirmations"],
+      d.onpath.site_side.map(x => `<tr><td>${esc(x.networks >= 3 ? (x.subject && x.subject !== x.issuer ? `${x.subject} (issued by ${x.issuer})` : x.issuer) : "certificate (name withheld)")}</td>
+        <td>${x.sites.map(t => `<span class="asn"><code>${esc(t)}</code>${ev((x.site_samples || {})[t])}</span>`).join(", ")}</td><td class="n">${fmt(x.networks)}</td>
+        <td>${x.countries.slice(0, 8).map(esc).join(", ")}</td><td class="n">${fmt(x.ctrl_ok)}</td></tr>`));
+  }
+  if (d.state_ca) {
+    const st = d.state_ca, ok = st.sites.reduce((a, s) => a + s.control_working_cert, 0), same = st.sites.reduce((a, s) => a + s.control_same_cert, 0);
+    document.getElementById("stateca-intro").innerHTML = `A state CA that people are made to trust could issue certificates for
+      interception. Such a certificate names the site correctly but chains to a CA outside Mozilla's list, while other vantage
+      points, and OONI's helper for the same IP, get the site's usual certificate. We looked for that pattern across every site
+      (data: ${esc(st.period)}): ${fmt(st.untrusted_named_issuers)} untrusted issuers named the site they answered for;
+      ${fmt(st.known_products)} are security products and ${fmt(st.public_probe_side)} public CAs an outdated probe did not know.
+      <strong>${st.sites.length} sites</strong> served a certificate from Russia's state CA (Russian Trusted Root / Sub CA).
+      In ${fmt(same)} cases the helper tested, it got the <em>same</em> state-CA certificate from the same IP${ok ? `, and in ${fmt(ok)} a working one` : ""}:
+      the sites themselves serve it, alongside public certificates elsewhere. ${ok ? "" : "<strong>No state CA was seen intercepting.</strong>"}`;
+    table("stateca", ["Site", "Seen in", "Obs", "Networks", "Helper got the same certificate", "Helper got a working one", "Usual public CAs"],
+      st.sites.map(s => `<tr><td><code>${esc(s.sni)}</code>${ev(s.sample)}</td><td>${s.countries.map(esc).join(", ")}</td><td class="n">${fmt(s.obs)}</td>
+        <td class="n">${fmt(s.networks)}</td><td class="n">${fmt(s.control_same_cert)}</td><td class="n">${fmt(s.control_working_cert)}</td>
+        <td>${s.other_issuers.map(esc).join(", ")}</td></tr>`));
+  }
+  const groups = new Map();
+  for (const x of d.devices) {
+    const k = x.vendor + "\u0000" + x.product;
+    if (!groups.has(k)) groups.set(k, {vendor: x.vendor, product: x.product, obs: 0, snis: 0, ccs: []});
+    const g = groups.get(k); g.obs += x.obs; g.snis += x.snis; g.ccs.push(x);
+  }
+  table("devices", ["Vendor", "Device or product", "Countries (probe networks)", "Obs"], [...groups.values()]
+    .sort((a, b) => b.ccs.length - a.ccs.length || b.obs - a.obs)
+    .map(g => `<tr><td>${esc(g.vendor)}</td><td>${esc(g.product)}</td>
+      <td>${g.ccs.sort((a, b) => b.networks - a.networks).map(c => `${esc(c.cc)}&nbsp;(${c.networks})`).join(", ")}</td>
+      <td class="n">${fmt(g.obs)}</td></tr>`));
+  document.getElementById("caveats").innerHTML = d.caveats.map(s => `<li>${s}</li>`).join("");
+  document.getElementById("sources").innerHTML = d.sources.map(s => `<li>${s}</li>`).join("");
+}).catch(e => { document.getElementById("lede").textContent = "Could not load data/tls_divergence.json: " + e; });
+</script>
+</body>
+</html>

@@ -1,0 +1,68 @@
+# OONI web measurements in a local ClickHouse, straight from OONI's public S3 archive.
+#   cp .env.example .env   # pick dates, countries, memory caps
+#   podman compose up -d clickhouse && podman compose up loader   (or: docker compose ...)
+# The loader streams raw measurements from s3://ooni-data-eu-fra (anonymous read) through
+# ooni/data's oonipipeline into obs_web, obs_web_ctrl, obs_http_middlebox and
+# analysis_web_measurement. See README.md.
+
+name: ooni-ch
+
+x-ch-env: &ch-env
+  CLICKHOUSE_USER: ${CH_USER:-ooni}
+  CLICKHOUSE_PASSWORD: ${CH_PASSWORD:-ooni}
+  CLICKHOUSE_DB: ooni
+
+services:
+  clickhouse:
+    # production's ClickHouse version
+    image: docker.io/clickhouse/clickhouse-server:24.8.6.70
+    environment:
+      <<: *ch-env
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+      # ClickHouse's own ceilings (bytes); without them it takes 90% of the host's RAM
+      CH_MAX_SERVER_MEMORY_BYTES: ${CH_MAX_SERVER_MEMORY_BYTES:-6442450944}
+      CH_MAX_QUERY_MEMORY_BYTES: ${CH_MAX_QUERY_MEMORY_BYTES:-4294967296}
+    mem_limit: ${CH_MEM_LIMIT:-8g}
+    memswap_limit: ${CH_MEM_LIMIT:-8g}
+    ulimits:
+      nofile: { soft: 262144, hard: 262144 }
+    ports:
+      - "127.0.0.1:${CH_HTTP_PORT:-8123}:8123"
+      - "127.0.0.1:${CH_NATIVE_PORT:-9000}:9000"
+    volumes:
+      - ch-data:/var/lib/clickhouse
+      - ./ch-config/limits.xml:/etc/clickhouse-server/config.d/limits.xml:ro,Z
+      - ./ch-config/users-limits.xml:/etc/clickhouse-server/users.d/limits.xml:ro,Z
+    healthcheck:
+      test: ["CMD-SHELL", "clickhouse-client --user \"$$CLICKHOUSE_USER\" --password \"$$CLICKHOUSE_PASSWORD\" -q 'SELECT 1'"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  loader:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        # ooni/data main, 2026-10-02 (PR #191); change to build another version
+        OONI_DATA_REF: ${OONI_DATA_REF:-542073eb1239d8b218ae82bf359bd836c061b499}
+    image: ooni-ch-loader:${OONI_DATA_REF:-542073eb1239d8b218ae82bf359bd836c061b499}
+    depends_on:
+      clickhouse: { condition: service_healthy }
+    environment:
+      CLICKHOUSE_URL: clickhouse://${CH_USER:-ooni}:${CH_PASSWORD:-ooni}@clickhouse:9000/ooni
+      START_DATE: ${START_DATE:?set START_DATE (oldest day, YYYY-MM-DD) in .env}
+      END_DATE: ${END_DATE:?set END_DATE (newest day, YYYY-MM-DD) in .env}
+      PROBE_CC: ${PROBE_CC:-}
+      TEST_NAME: ${TEST_NAME:-}
+      STEPS: ${STEPS:-observations,analysis}
+      ANALYSIS_SLICE_HOURS: ${ANALYSIS_SLICE_HOURS:-2}
+      MAX_WORKERS: ${MAX_WORKERS:-4}
+    mem_limit: ${LOADER_MEM_LIMIT:-6g}
+    memswap_limit: ${LOADER_MEM_LIMIT:-6g}
+    volumes:
+      - loader-state:/state
+
+volumes:
+  ch-data:
+  loader-state:
