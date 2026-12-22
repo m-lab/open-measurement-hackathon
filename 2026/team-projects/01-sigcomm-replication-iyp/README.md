@@ -2,42 +2,59 @@
 
 ## Team
 
-- Name, Affiliation
-
-**Contact:** <!-- one name + email or GitHub handle -->
+- Sebastian Kappes, Max Planck Institute for Informatics
+- Sina Rostami, Max Planck Institute for Informatics
 
 ## TL;DR
 
-<!-- 2-3 sentences: what you set out to do and what you found or built. -->
+Using the Internet Yellow Pages (IYP), we managed to reproduce key findings of a
+2025 SIGCOMM paper that looks into the dependence of web
+infrastructure across countries.
 
 ## Problem
 
-<!-- What question or problem did you work on, and why does it matter? -->
+The paper “Formalizing Dependence of Web Infrastructure” (SIGCOMM 2025) by Habib et al. ([paper](https://dl.acm.org/doi/10.1145/3718958.3750492)) analyzes how centralized the infrastructure used to host popular web pages (i.e., the hosting providers, the DNS providers, and the Certificate Authorities) is in different countries. For this, the authors did active measurements on the top 10K websites from the Chrome user experience report ([CrUX](https://developer.chrome.com/docs/crux)).
 
-## What we did
+Since [Internet Yellow Pages (IYP)](https://iyp.iijlab.net/) contain almost all of the required data, for our IMC 2027 hackathon project, we therefore wanted to find out: can we quickly reproduce key findings from the paper using only the IYP?
 
-<!-- Your approach / methodology: data collected, analysis steps, what you built. -->
+## What we did + Outcome
 
-## Outcomes
+Let's look at Figure 7 from the paper, which shows the share of hosting providers in countries.
 
-<!-- Main results or findings. Please include one key figure or screenshot:
-     add the image file to this folder and reference it, e.g. ![Short caption](figure.png) -->
+![figure_7_paper](./figures/figure_7_paper.png)
 
-## Datasets and tools used
+The query we wrote to reproduce this finding can be found in the [code](./code/main.ipynb).
+We decided to confine ourselves to a subset of 7 countries for now. Here is our
+resulting scaled-down version of Figure 7:
 
-<!-- List each dataset / platform / tool, e.g. M-Lab (NDT7), M-Lab (monthly stats), IYP, OONI, Cloudflare Radar, IODA, RIPE Atlas, ... -->
+![figure_7_reproduced](./figures/figure_7_reproduced.png)
 
-- 
+As you can see, Cloudflare clearly dominates in most countries.
+The original paper found that there is one notable exception to this, Japan.
+Indeed, if you compare the percentages of websites hosted by Cloudflare in our Figure to the original one, they roughly match up, and we also clearly see a much lower share of sites hosted on Cloudflare in Japan!
 
-## Project idea
+Similarly, we also reproduced figures showing the share of different DNS providers ([Figure 14](./figures/figure_14_reproduced.png)) and TLDs ([Figure 16](./figures/figure_16_reproduced.png)). Both of them were remarkably similar to their counterparts.
 
-Based on the IIJ idea "Reproducing an IMC paper with IYP". <!-- please confirm or correct, and name the paper -->
+One figure that was not so easily to reproduce was the one showing the popular certificate authorities across different countries ([Figure 15](./figures/figure_15_reproduced.png)). The Yellow Pages do not include data on certificates (yet), so we decided to improvise and took CT log data from Cloudflare Radar that we matched to countries based on ccTLDs (this method is slightly different form the original paper, so the number slightly diverge).
 
-## Status and next steps
+In the end, our hackathon project was a fun way for us to test how much you can get out of the Yellow pages as a researcher. We were delighted to find that we could, in a few hours, get scaled down versions of figures that usually would take weeks of setup and data collection. The best part of this is that we could show that the finding of the original paper are reproducible. And now that we have queries to do this analysis, we can easily come back in the future to see how things might change.
 
-<!-- What works, what is unfinished, do you plan to continue, and are you open to collaborators? -->
+## Dataset and Tools used
+
+- [Internet Yellow Pages](https://iyp.iijlab.net/)
+- [Cloudflare Radar](https://radar.cloudflare.com/)
+- Python 3.15 and matplotlib used for plotting.
+
+## Project Idea
+
+Based on the IIJ idea "Reproducing a paper with IYP".
+
+## Status and Next Steps
+
+We were able to reproduce the key findings of the paper. Next steps may involve extending
+the set of countries and longitudinal analysis.
 
 ## Links
 
-- Code: <!-- GitHub repo (recommended) -->
-- Presentation: <!-- slides from the share-out, or add the file to this folder -->
+- Code: [scripts](./code/)
+- Paper: [Formalizing Dependence of Web Infrastructure](https://dl.acm.org/doi/10.1145/3718958.3750492)
